@@ -3,6 +3,12 @@
 Front-line staff submit customer feedback. The app classifies and prioritises it, suggests a next step based on approved
 policies, and waits for a Service Manager to decide. Every step is recorded. **All data is synthetic.**
 
+## Live links
+- **App:** https://app012-feedback-web-7474644116043573.aws.databricksapps.com/
+- **Dashboard:** https://app012-feedback-web-7474644116043573.aws.databricksapps.com/dashboard
+
+Sign in with your Databricks account to open them.
+
 ## Problem
 Banking feedback arrives through five channels and is triaged by hand. Urgent cases such as fraud can wait behind routine
 questions, staff apply policies inconsistently, and it is hard to show later who decided what.
@@ -10,7 +16,8 @@ questions, staff apply policies inconsistently, and it is hard to show later who
 ## Architecture
 ```mermaid
 flowchart LR
-  U[Agent, Manager, Compliance, BI] --> A[Streamlit app<br/>app.py, views/]
+  U[Agent, Manager, Compliance, BI] --> W[Web app<br/>web/]
+  W -->|JSON API| A[Web server<br/>server.py]
   A --> S[Business rules<br/>service.py]
   S --> M[Category model and priority score<br/>scoring.py]
   S --> G[AI agent<br/>agent.py]
@@ -51,7 +58,7 @@ The script runs these steps in order. Use `--steps` to run only some of them, fo
 
 | Step | What it does |
 |---|---|
-| `upload` | Copies the files to `/Workspace/Users/<you>/app012/` |
+| `upload` | Copies the files to `/Workspace/Users/<you>/app012-feedback-web/` |
 | `data` | Runs `01_setup_data`: tables, masked view, data quality checks |
 | `model` | Runs `02_model`: trains and registers the classifier, embeds policies, tests the agent |
 | `test` | Runs `03_e2e_test`: the full journey with a PASS/FAIL summary |
@@ -66,14 +73,14 @@ This uses your own Databricks access, so it works without the admin step. You ne
 ```
 powershell -ExecutionPolicy Bypass -File run_local.ps1
 ```
-Then open http://localhost:8501. For another workspace, change the addresses at the top of the script.
+Then open http://localhost:8000. For another workspace, change the addresses at the top of the script.
 
 ### Demo data
 `01_setup_data` creates 600 past cases. `python seed_demo.py` adds six live cases at different stages by running them through
 the real workflow (six short AI calls). Set the same environment variables as in `run_local.ps1` first.
 
 ### Manual app deployment
-1. **Compute > Apps > Create app > Custom**, name it `app012-feedback`.
+1. **Compute > Apps > Create app > Custom**, name it `app012-feedback-web`.
 2. Add the SQL warehouse `sanjeev_sahoo` as a resource with key `sql-warehouse` and permission **Can use**.
 3. Copy the service principal's client ID from the app page, then run:
    ```sql
@@ -82,7 +89,7 @@ the real workflow (six short AI calls). Set the same environment variables as in
    ```
 4. If cases show "Manual triage required", ask an admin to give the same service principal access to the two
    `system.ai` models.
-5. Deploy from `/Workspace/Users/<you>/app012/`.
+5. Deploy from `/Workspace/Users/<you>/app012-feedback-web/`.
 
 If the app cannot be deployed, open the `04_fallback_demo` notebook. It uses the same rules through notebook widgets.
 
@@ -102,7 +109,8 @@ Import `feedback_ops.lvdash.json` from **Dashboards > Create > Import**. To buil
 | Hours saved (estimate) | Counter | `SUM(minutes_saved) / 60` |
 
 ## Screens and roles
-Switch roles in the sidebar. The workflow tracker follows one case and offers a button to the next step.
+Switch roles at the bottom left. The workflow tracker follows one case and offers a button to the next step.
+Every page and case has its own address, **Ctrl K** searches pages, roles and cases, and the layout works on phones.
 
 | Role in the app | User | Screens |
 |---|---|---|
@@ -110,8 +118,9 @@ Switch roles in the sidebar. The workflow tracker follows one case and offers a 
 | Manager One | `manager1` | Approvals, all cases, dashboard |
 | Compliance | `compliance1` | Masked audit log, masked cases. Every view is logged |
 | Operational BI | `bi1` | Dashboard only, with no customer data |
+| Admin | `admin1` | Every screen, clickable workflow steps, and a Setup page with an AI connection test |
 
-`agent2`, `manager2`, `compliance2`, `admin1` and `admin2` also exist for tests and the fallback notebook. Admins can do
+`agent2`, `manager2`, `compliance2` and `admin2` also exist for tests and the fallback notebook. Admins can do
 everything except decide on their own cases.
 
 ## Responsible AI
@@ -149,8 +158,10 @@ everything except decide on their own cases.
 | `01_setup_data.py`, `02_model.py`, `03_e2e_test.py`, `04_fallback_demo.py` | Notebooks |
 | `service.py` | Validation, permissions, status changes, audit |
 | `scoring.py`, `agent.py`, `db.py` | Model and score, AI agent, SQL access |
-| `app.py`, `ui.py`, `views/`, `samples.py` | Streamlit app: shell, shared look, one file per screen, sample messages |
+| `server.py`, `samples.py` | Web server: JSON API over `service.py`, sample messages |
+| `web/` | Web app in plain HTML, CSS and JavaScript, with no build step. `app.js` is the shell, `views.js` the screens, `dashboard.js` the dashboard, `charts.js` the charts, `ui.js` the shared parts |
+| `app.py`, `ui.py`, `views/`, `.streamlit/` | The earlier Streamlit app. Not used or deployed |
 | `app.yaml`, `requirements.txt`, `run_local.ps1`, `seed_demo.py` | App settings, local run, demo cases |
-| `requirements-notebook.txt` | Packages for the notebooks, without Streamlit, which conflicts with Databricks notebooks |
+| `requirements-notebook.txt` | Packages for the notebooks, without the web server |
 | `dashboard_dataset.sql`, `build_dashboard.py`, `deploy.py` | Dashboard and deployment |
 | `DEMO_SCRIPT.md`, `DECK_OUTLINE.md` | Submission material |

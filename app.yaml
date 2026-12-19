@@ -1,4 +1,4 @@
-command: ["streamlit", "run", "app.py"]
+command: ["python", "server.py"]
 env:
   - name: APP_SCHEMA
     value: "sanjeev_sahoo.feedback_app"

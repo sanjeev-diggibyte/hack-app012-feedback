@@ -10,15 +10,17 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CATALOG, SCHEMA, WAREHOUSE = "sanjeev_sahoo", "sanjeev_sahoo.feedback_app", "sanjeev_sahoo"
-APP_NAME, DASHBOARD_NAME = "app012-feedback", "Feedback Ops – Banking"
+DASHBOARD_NAME = "Feedback Ops – Banking"
 FILES = ["01_setup_data.py", "02_model.py", "03_e2e_test.py", "04_fallback_demo.py", "db.py", "scoring.py", "agent.py",
-         "service.py", "app.py", "ui.py", "samples.py", "views/__init__.py", "views/submit.py", "views/approvals.py",
-         "views/cases.py", "views/audit.py", "README.md", "DEMO_SCRIPT.md", "DECK_OUTLINE.md", "views/dashboard.py", ".streamlit/config.toml", "requirements.txt", "requirements-notebook.txt", "dashboard_dataset.sql"]
+         "feedback_classifier.joblib", "service.py", "server.py", "samples.py", "web/index.html", "web/styles.css", "web/theme.js", "web/ui.js", "web/charts.js", "web/dashboard.js",
+         "web/views.js", "web/app.js", "web/icon.svg", "web/manifest.webmanifest", "README.md", "DEMO_SCRIPT.md", "DECK_OUTLINE.md", "requirements.txt", "requirements-notebook.txt", "dashboard_dataset.sql"]
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--profile", default="app012")
 parser.add_argument("--steps", default="upload,data,model,test,dashboard,app")
+parser.add_argument("--app", default="app012-feedback-web", help="app name; each app has its own URL and workspace folder")
 args = parser.parse_args()
+APP_NAME = args.app     # the earlier Streamlit app is app012-feedback, in the folder app012. It is left alone.
 
 
 def cli(*command, body=None, allow_fail=False):
@@ -70,7 +72,7 @@ def sql(statement, allow_fail=False):
 
 
 ME = cli("current-user", "me")["userName"]
-FOLDER = f"/Workspace/Users/{ME}/app012"
+FOLDER = f"/Workspace/Users/{ME}/{APP_NAME}"
 found = [w["id"] for w in cli("warehouses", "list") if w["name"] == WAREHOUSE]
 if not found:
     sys.exit(f"Warehouse '{WAREHOUSE}' not found in this workspace.")
@@ -86,7 +88,7 @@ def upload(name, local=None):
 
 
 if "upload" in steps:
-    for folder in ("", "/views", "/.streamlit"):
+    for folder in ("", "/web"):
         cli("workspace", "mkdirs", FOLDER + folder)
     for file in FILES:
         upload(file)

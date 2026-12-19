@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Feedback Action Management</title>
+<meta name="theme-color" content="#12305a">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/static/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="stylesheet" href="/static/styles.css">
+<script src="/static/theme.js"></script>
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div id="shell" class="shell">
+  <aside id="sidebar" class="sidebar" aria-label="Main"></aside>
+  <div class="scrim" data-act="close-nav"></div>
+  <div class="stage">
+    <header id="topbar" class="topbar"></header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<div id="tip" class="tip" hidden></div>
+<noscript>This app needs JavaScript.</noscript>
+</body>
+</html>

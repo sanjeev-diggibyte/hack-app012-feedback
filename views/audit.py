@@ -9,7 +9,7 @@ import ui
 GROUPS = {"All events": None, "AI decisions": ("AI_SUGGESTION", "AI_FALLBACK", "CASE_SCORED"),
           "Manager decisions": ("DECISION_APPROVED", "DECISION_REJECTED", "DECISION_P1_CLOSURE_APPROVED"),
           "Refused attempts": ("ACTION_DENIED", "VALIDATION_FAILED"), "Submissions": ("CASE_SUBMITTED",),
-          "Compliance views": ("VIEWED_BY_COMPLIANCE",)}
+          "Views and checks": ("VIEWED_BY_COMPLIANCE", "VIEWED_BY_ADMIN", "AI_CHECKED")}
 
 
 def describe(event):
@@ -45,7 +45,8 @@ def table(events, show_case_id=True):
 
 def render(user):
     st.header("Audit log")
-    st.caption("Entries can be added but not edited or deleted. Sensitive data is masked, and opening this page is logged.")
+    masking = "Sensitive data is masked" if user["role"] == "COMPLIANCE_VIEWER" else "Card, phone, account and email details are never stored"
+    st.caption(f"Entries can be added but not edited or deleted. {masking}, and opening this page is logged.")
     events = ui.audit_for(user)
     tiles = st.columns(4)
     for tile, (label, group) in zip(tiles, [("Entries shown", None), ("AI suggestions", ("AI_SUGGESTION", "AI_FALLBACK")),

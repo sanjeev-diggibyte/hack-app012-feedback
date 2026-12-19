@@ -33,7 +33,7 @@
 
 ## 6. Results on synthetic data
 - Classifier: 90.8% accuracy on 120 unseen, generated rows
-- End-to-end test on Databricks with live AI: 28 of 28 checks passed
+- End-to-end test on Databricks with live AI: 29 of 29 checks passed
 - 27% of resolved cases were late; complaints (39%) and charges (37%) were late most often
 - Bottleneck: 47 cases waiting for approval, 42 days old on average
 - Planned saving: 12 minutes per AI-triaged case (an assumption, not a measurement)

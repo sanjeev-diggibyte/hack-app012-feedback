@@ -14,11 +14,12 @@ policies = st.cache_data(ttl=600, show_spinner=False)(service.list_policies)
 cases_for = st.cache_data(ttl=60, show_spinner="Loading cases...")(service.get_cases)
 detail_for = st.cache_data(ttl=60, show_spinner="Loading the case...")(service.get_case_detail)
 audit_for = st.cache_data(ttl=60, show_spinner="Loading the audit log...")(service.get_audit_log)
+setup_for = st.cache_data(ttl=60, show_spinner=False)(service.get_setup)
 performance_for = st.cache_data(ttl=60, show_spinner="Loading performance data...")(service.get_performance)
 
 
 def refresh():
-    for cached in (cases_for, detail_for, audit_for, performance_for):
+    for cached in (cases_for, detail_for, audit_for, performance_for, setup_for):
         cached.clear()
 
 
@@ -35,7 +36,8 @@ EVENT = {  # audit event: (label, icon)
     "STATUS_CHANGED": ("Status changed", "🔄"), "DECISION_APPROVED": ("Manager approved", "✅"),
     "DECISION_REJECTED": ("Manager rejected", "❌"), "DECISION_P1_CLOSURE_APPROVED": ("P1 closure signed off", "✅"),
     "ACTION_DENIED": ("Attempt refused", "⛔"), "VALIDATION_FAILED": ("Form refused", "⚠️"),
-    "VIEWED_BY_COMPLIANCE": ("Viewed by compliance", "👁️")}
+    "VIEWED_BY_COMPLIANCE": ("Viewed by compliance", "👁️"), "VIEWED_BY_ADMIN": ("Viewed by admin", "👁️"),
+    "AI_CHECKED": ("AI connection checked", "🔌")}
 
 
 def status_text(status):
@@ -68,6 +70,7 @@ h3 {font-size: 1.15rem !important;}
 .row .b {background: #257de0; border-radius: 4px; height: 10px;} .row .p {flex: 0 0 38px; text-align: right; font-weight: 600;}
 .step {display: flex; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: .9rem; color: #5b6673;}
 .step.now {background: #dfeafb; color: #12305a; font-weight: 650;} .step.done {color: #125c2a;} .step.stop {background: #fde0e0; color: #8c1c1c;}
+[data-testid="stSidebar"] [class*="st-key-step_"] button {justify-content: flex-start;}
 .step small {display: block; font-weight: 400; color: #5b6673;}
 </style>"""
 
@@ -160,8 +163,8 @@ def track(case_id, status):
     st.session_state["tracked"] = (case_id, status)
 
 
-def tracker():
-    """Draw the steps and return the index of the current one."""
+def tracker(on_step=None):
+    """Draw the steps and return the index of the current one. With on_step, each step is a button."""
     case_id, status = st.session_state.get("tracked", (None, None))
     current = CURRENT_STEP[status] if status else 0
     rows = []
@@ -169,8 +172,13 @@ def tracker():
         css, icon = ("done", "✓") if i < current else ("now", "●") if i == current else ("", "○")
         if i == current and status == "INVALID":
             css, icon, who = "stop", "⊘", "Stopped: request not accepted"
+        if on_step:
+            st.button(f"{icon} {i + 1}. {name}", key=f"step_{i}", on_click=on_step, args=(i,), use_container_width=True,
+                      type="primary" if i == current else "secondary", help=who)
+            continue
         rows.append(f'<div class="step {css}"><span>{icon}</span><span>{i + 1}. {name}<small>{who}</small></span></div>')
-    st.html("".join(rows))
+    if rows:
+        st.html("".join(rows))
     st.caption(f"Following {case_id}" if case_id else "Submit a message to start.")
     return current
 

@@ -71,6 +71,12 @@ def client():
         base_url=f"{w.config.host.rstrip('/')}/ai-gateway/mlflow/v1", timeout=30, max_retries=1)
 
 
+def ping():
+    """Tiny call to both models. Raises an error if either cannot be reached."""
+    embed(["test"])
+    client().chat.completions.create(model=LLM_MODEL, max_tokens=5, messages=[{"role": "user", "content": "Reply OK"}])
+
+
 def embed(texts):
     return [item.embedding for item in client().embeddings.create(model=EMBEDDING_MODEL, input=texts).data]
 

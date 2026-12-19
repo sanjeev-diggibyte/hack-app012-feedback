@@ -24,7 +24,7 @@ PERMISSIONS = {"FRONTLINE_AGENT": {"submit", "view_own"},
                "SERVICE_MANAGER": {"view_all", "approve", "progress", "view_metrics"},
                "COMPLIANCE_VIEWER": {"view_masked", "view_audit"},
                "BI_VIEWER": {"view_metrics"},
-               "ADMIN": {"submit", "view_all", "approve", "progress", "view_audit", "view_metrics"},
+               "ADMIN": {"submit", "view_all", "approve", "progress", "view_audit", "view_metrics", "view_setup"},
                "SYSTEM": {"triage"}}
 ACTION_FOR_STATUS = {"TRIAGED": "triage", "INVALID": "triage", "PENDING_APPROVAL": "triage",
                      "APPROVED": "approve", "REJECTED": "approve",
@@ -312,20 +312,45 @@ def mask_details(details_json):
 
 
 def get_audit_log(user, limit=500):
-    """Newest audit entries across all cases, masked. Opening the log is itself logged."""
+    """Newest audit entries across all cases. Masked for compliance. Opening the log is itself logged."""
     try:
         check_permission(user["role"], "view_audit")
     except PermissionDenied as error:
         denied(None, user, error)
-    log_audit(None, user, "VIEWED_BY_COMPLIANCE", {"scope": "audit log"})
+    masked = user["role"] == "COMPLIANCE_VIEWER"
+    log_audit(None, user, "VIEWED_BY_COMPLIANCE" if masked else "VIEWED_BY_ADMIN", {"scope": "audit log"})
     rows = db.query(f"""SELECT event_ts, case_id, actor_id, actor_role, event_type, details_json
                         FROM {S}.audit_log ORDER BY event_ts DESC LIMIT {int(limit)}""")
-    return [{**r, "details_json": mask_details(r["details_json"])} for r in rows]
+    return [{**r, "details_json": mask_details(r["details_json"])} for r in rows] if masked else rows
 
 
 def list_policies():
     """Approved policies only."""
     return db.query(f"SELECT article_id, title, approved_text FROM {S}.kb_articles WHERE approved_flag = true ORDER BY article_id")
+
+
+def get_setup(user):
+    """Configuration and counts for the admin panel. Contains no secrets."""
+    check_permission(user["role"], "view_setup")
+    counts = db.query(f"""SELECT (SELECT count(*) FROM {S}.kb_articles WHERE approved_flag = true) AS approved,
+                                 (SELECT count(*) FROM {S}.kb_embeddings) AS searchable,
+                                 (SELECT count(*) FROM {S}.app_users) AS users,
+                                 (SELECT count(*) FROM {S}.feedback_cases) AS cases""")[0]
+    return {**counts, "schema": S, "llm": agent.LLM_MODEL, "embedding": agent.EMBEDDING_MODEL,
+            "model_ready": os.path.exists(scoring.MODEL_PATH)}
+
+
+def test_ai(user):
+    """Check that both AI models answer. Returns None, or the type of error."""
+    check_permission(user["role"], "view_setup")
+    try:
+        agent.ping()
+        error = None
+    except Exception as e:
+        print(f"AI check failed: {type(e).__name__}: {e}")
+        error = type(e).__name__
+    log_audit(None, user, "AI_CHECKED", {"scope": "AI connection", "reason": f"Failed: {error}" if error else "Both AI models answered"})
+    return error
 
 
 def get_performance(user):

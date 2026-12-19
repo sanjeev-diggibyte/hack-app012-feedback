@@ -58,11 +58,14 @@ def render(user):
         ui.recommendation_card(case["ai_summary"], case["ai_suggested_action"], case["ai_suggested_team"], ui.cited_ids(case), case["ai_confidence"])
         with st.container(border=True):
             st.subheader("Your decision")
-            st.text_input("Comment (needed to reject)", key=f"decision_{case_id}")
+            own = case["submitted_by"] == user["user_id"]
+            if own:
+                st.warning("You submitted this case, so someone else must decide. Switch to Manager One to continue.")
+            st.text_input("Comment (needed to reject)", key=f"decision_{case_id}", disabled=own)
             yes, no = st.columns(2)
-            yes.button("✓ Approve", type="primary", use_container_width=True, on_click=decide,
+            yes.button("✓ Approve", type="primary", use_container_width=True, disabled=own, on_click=decide,
                        args=(service.approve_case, case_id, user, "APPROVED"))
-            no.button("✕ Reject", use_container_width=True, on_click=decide, args=(service.reject_case, case_id, user, "REJECTED"))
+            no.button("✕ Reject", use_container_width=True, disabled=own, on_click=decide, args=(service.reject_case, case_id, user, "REJECTED"))
         with st.container(border=True):
             st.subheader("🔒 The AI cannot act on its own")
             st.markdown("It can read the message and draft a suggestion. It cannot approve, pay, block a card or close a case.")

@@ -47,7 +47,7 @@ LEGAL = {("SUBMITTED", "TRIAGED"), ("SUBMITTED", "INVALID"), ("TRIAGED", "PENDIN
 ALLOWED = {("FRONTLINE_AGENT", "submit"), ("FRONTLINE_AGENT", "view_own"),
            ("SERVICE_MANAGER", "view_all"), ("SERVICE_MANAGER", "approve"), ("SERVICE_MANAGER", "progress"),
            ("SERVICE_MANAGER", "view_metrics"), ("BI_VIEWER", "view_metrics"), ("ADMIN", "view_metrics"),
-           ("COMPLIANCE_VIEWER", "view_masked"), ("COMPLIANCE_VIEWER", "view_audit"), ("ADMIN", "view_audit"),
+           ("COMPLIANCE_VIEWER", "view_masked"), ("COMPLIANCE_VIEWER", "view_audit"), ("ADMIN", "view_audit"), ("ADMIN", "view_setup"),
            ("ADMIN", "submit"), ("ADMIN", "view_all"), ("ADMIN", "approve"), ("ADMIN", "progress")}
 
 
@@ -60,7 +60,7 @@ def permitted(fn, *args):
 
 
 states, roles = list(service.TRANSITIONS), ["FRONTLINE_AGENT", "SERVICE_MANAGER", "COMPLIANCE_VIEWER", "BI_VIEWER", "ADMIN"]
-actions = ["submit", "view_own", "view_all", "view_masked", "view_audit", "view_metrics", "approve", "progress"]
+actions = ["submit", "view_own", "view_all", "view_masked", "view_audit", "view_metrics", "view_setup", "approve", "progress"]
 check(f"all {len(states) ** 2} state pairs: only the {len(LEGAL)} legal moves are allowed",
       all(permitted(service.check_transition, a, b) == ((a, b) in LEGAL) for a in states for b in states))
 check(f"all {len(roles) * len(actions)} role and action pairs match the access matrix",
