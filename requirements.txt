@@ -1,0 +1,10 @@
+streamlit==1.40.2
+pandas==2.2.3
+numpy==1.26.4
+scikit-learn==1.5.2
+joblib==1.4.2
+pydantic==2.10.6
+openai==1.82.0
+databricks-sdk==0.55.0
+databricks-sql-connector==4.0.3
+pyarrow==17.0.0

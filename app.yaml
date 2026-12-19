@@ -1,0 +1,12 @@
+command: ["streamlit", "run", "app.py"]
+env:
+  - name: APP_SCHEMA
+    value: "sanjeev_sahoo.feedback_app"
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: "sql-warehouse"
+  - name: LLM_MODEL
+    value: "system.ai.claude-sonnet-5-5"
+  - name: EMBEDDING_MODEL
+    value: "system.ai.bge-large-en"
+  - name: DASHBOARD_URL
+    value: ""

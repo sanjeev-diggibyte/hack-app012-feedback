@@ -1,0 +1,919 @@
+{
+ "datasets": [
+  {
+   "name": "feedback",
+   "displayName": "Feedback (history + live)",
+   "queryLines": [
+    "-- One row per feedback item. Every dashboard widget uses this dataset, so the filters apply everywhere.\n",
+    "-- Assumption: each case triaged by the AI saves 12 minutes of manual effort.\n",
+    "WITH items AS (\n",
+    "  SELECT feedback_id AS item_id, category, priority, status, assigned_team, created_at, resolved_at,\n",
+    "         CAST(NULL AS STRING) AS decision, 0 AS invalid, 0 AS minutes_saved\n",
+    "  FROM sanjeev_sahoo.feedback_app.historical_feedback\n",
+    "  UNION ALL\n",
+    "  SELECT c.case_id, coalesce(c.category, 'Not set'), coalesce(c.priority, 'Not set'), c.status,\n",
+    "         coalesce(c.assigned_team, 'Not assigned'), c.created_at, c.resolved_at, a.decision,\n",
+    "         CASE WHEN c.status = 'INVALID' THEN 1 ELSE 0 END,\n",
+    "         CASE WHEN c.ai_suggested_action IS NOT NULL AND c.ai_suggested_action <> 'Manual triage required' THEN 12 ELSE 0 END\n",
+    "  FROM sanjeev_sahoo.feedback_app.feedback_cases c\n",
+    "  LEFT JOIN sanjeev_sahoo.feedback_app.approvals a\n",
+    "    ON a.case_id = c.case_id AND a.decision IN ('APPROVED', 'REJECTED')\n",
+    "  UNION ALL\n",
+    "  SELECT event_id, 'Not set', 'Not set', 'INVALID', 'Not assigned', event_ts, NULL, NULL, 1, 0\n",
+    "  FROM sanjeev_sahoo.feedback_app.audit_log\n",
+    "  WHERE event_type = 'VALIDATION_FAILED'\n",
+    ")\n",
+    "SELECT i.item_id, CAST(i.created_at AS DATE) AS created_date, i.category, i.priority, i.status, i.assigned_team,\n",
+    "       i.decision, i.invalid, i.minutes_saved, s.target_hours,\n",
+    "       timestampdiff(SECOND, i.created_at, i.resolved_at) / 3600.0 AS turnaround_hours,\n",
+    "       CASE WHEN i.resolved_at IS NULL THEN NULL\n",
+    "            WHEN timestampdiff(SECOND, i.created_at, i.resolved_at) / 3600.0 > s.target_hours THEN 1\n",
+    "            ELSE 0 END AS breached,\n",
+    "       CASE WHEN i.status IN ('TRIAGED', 'PENDING_APPROVAL', 'APPROVED', 'IN_PROGRESS')\n",
+    "            THEN timestampdiff(SECOND, i.created_at, current_timestamp()) / 3600.0 END AS open_age_hours,\n",
+    "       CASE WHEN i.status = 'PENDING_APPROVAL' THEN '⚠ Waiting for a manager' ELSE '' END AS bottleneck\n",
+    "FROM items i\n",
+    "LEFT JOIN sanjeev_sahoo.feedback_app.sla_policy s ON s.category = i.category AND s.priority = i.priority\n"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "name": "overview",
+   "displayName": "Overview",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layout": [
+    {
+     "widget": {
+      "name": "heading",
+      "textbox_spec": "# Feedback Ops – Banking\nSynthetic data: 90 days of history plus cases submitted in the app. Filters apply to every chart."
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 6,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "filter_date",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "created_date",
+           "expression": "`created_date`"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "filter-date-range-picker",
+       "frame": {
+        "showTitle": true,
+        "title": "Date received"
+       },
+       "encodings": {
+        "fields": [
+         {
+          "fieldName": "created_date",
+          "displayName": "Date received",
+          "queryName": "main_query"
+         }
+        ]
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 1,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "filter_category",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "category",
+           "expression": "`category`"
+          },
+          {
+           "name": "category_associativity",
+           "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "filter-multi-select",
+       "frame": {
+        "showTitle": true,
+        "title": "Category"
+       },
+       "encodings": {
+        "fields": [
+         {
+          "fieldName": "category",
+          "displayName": "Category",
+          "queryName": "main_query"
+         }
+        ]
+       }
+      }
+     },
+     "position": {
+      "x": 2,
+      "y": 1,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "filter_priority",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "priority",
+           "expression": "`priority`"
+          },
+          {
+           "name": "priority_associativity",
+           "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "filter-multi-select",
+       "frame": {
+        "showTitle": true,
+        "title": "Priority"
+       },
+       "encodings": {
+        "fields": [
+         {
+          "fieldName": "priority",
+          "displayName": "Priority",
+          "queryName": "main_query"
+         }
+        ]
+       }
+      }
+     },
+     "position": {
+      "x": 4,
+      "y": 1,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi_total",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "value",
+           "expression": "COUNT_IF(`invalid` = 0)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "value",
+         "displayName": "Valid feedback"
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Valid feedback"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 3,
+      "width": 1,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi_breach",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "value",
+           "expression": "SUM(`breached`) / COUNT(`breached`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "value",
+         "displayName": "Resolved late",
+         "format": {
+          "type": "number-percent",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 0
+          }
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Resolved late",
+        "showDescription": true,
+        "description": "Share of resolved cases over SLA"
+       }
+      }
+     },
+     "position": {
+      "x": 1,
+      "y": 3,
+      "width": 1,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi_pending",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "value",
+           "expression": "COUNT_IF(`status` = 'PENDING_APPROVAL')"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "value",
+         "displayName": "Waiting for approval"
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Waiting for approval"
+       }
+      }
+     },
+     "position": {
+      "x": 2,
+      "y": 3,
+      "width": 1,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi_accept",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "value",
+           "expression": "COUNT_IF(`decision` = 'APPROVED') / COUNT(`decision`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "value",
+         "displayName": "AI suggestions accepted",
+         "format": {
+          "type": "number-percent",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 0
+          }
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "AI suggestions accepted",
+        "showDescription": true,
+        "description": "Approved out of all decisions"
+       }
+      }
+     },
+     "position": {
+      "x": 3,
+      "y": 3,
+      "width": 1,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi_invalid",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "value",
+           "expression": "SUM(`invalid`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "value",
+         "displayName": "Invalid or unsupported"
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Invalid or unsupported",
+        "showDescription": true,
+        "description": "Refused forms and requests"
+       }
+      }
+     },
+     "position": {
+      "x": 4,
+      "y": 3,
+      "width": 1,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi_hours",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "value",
+           "expression": "SUM(`minutes_saved`) / 60"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "value",
+         "displayName": "Hours saved (estimate)",
+         "format": {
+          "type": "number-plain",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 1
+          }
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Hours saved (estimate)",
+        "showDescription": true,
+        "description": "Assumes 12 minutes per AI-triaged case"
+       }
+      }
+     },
+     "position": {
+      "x": 5,
+      "y": 3,
+      "width": 1,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "volume",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "created_date",
+           "expression": "`created_date`"
+          },
+          {
+           "name": "category",
+           "expression": "`category`"
+          },
+          {
+           "name": "items",
+           "expression": "COUNT(`item_id`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "created_date",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Date received"
+        },
+        "y": {
+         "fieldName": "items",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Feedback items"
+        },
+        "color": {
+         "fieldName": "category",
+         "displayName": "Category",
+         "scale": {
+          "type": "categorical",
+          "mappings": [
+           {
+            "value": "Fraud/Security",
+            "color": "#257de0"
+           },
+           {
+            "value": "Fee/Charges Dispute",
+            "color": "#f47230"
+           },
+           {
+            "value": "Service Complaint",
+            "color": "#00b894"
+           },
+           {
+            "value": "Digital/App Issue",
+            "color": "#f2a600"
+           },
+           {
+            "value": "Loan/Credit Query",
+            "color": "#ee7fac"
+           },
+           {
+            "value": "Product Query",
+            "color": "#008a17"
+           },
+           {
+            "value": "Compliment",
+            "color": "#6a4ce2"
+           },
+           {
+            "value": "Not set",
+            "color": "#9c9c9c"
+           }
+          ]
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Feedback received per day, by category"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 6,
+      "width": 6,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "status",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "status",
+           "expression": "`status`"
+          },
+          {
+           "name": "items",
+           "expression": "COUNT(`item_id`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "items",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Cases"
+        },
+        "y": {
+         "fieldName": "status",
+         "scale": {
+          "type": "categorical",
+          "sort": {
+           "by": "x-reversed"
+          }
+         },
+         "displayName": "Status"
+        },
+        "label": {
+         "show": true
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Cases by status"
+       },
+       "mark": {
+        "colors": [
+         "#257de0"
+        ]
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 12,
+      "width": 2,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "turnaround",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "category",
+           "expression": "`category`"
+          },
+          {
+           "name": "avg_hours",
+           "expression": "AVG(`turnaround_hours`)"
+          },
+          {
+           "name": "p90_hours",
+           "expression": "PERCENTILE(`turnaround_hours`, 0.9)"
+          },
+          {
+           "name": "target",
+           "expression": "AVG(CASE WHEN `turnaround_hours` IS NOT NULL THEN `target_hours` END)"
+          },
+          {
+           "name": "breach",
+           "expression": "SUM(`breached`) / COUNT(`breached`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 1,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "category",
+          "displayName": "Category",
+          "title": "Category",
+          "visible": true,
+          "order": 0,
+          "type": "string",
+          "displayAs": "string",
+          "alignContent": "left"
+         },
+         {
+          "fieldName": "avg_hours",
+          "displayName": "Average",
+          "title": "Average",
+          "visible": true,
+          "order": 1,
+          "type": "float",
+          "displayAs": "number",
+          "alignContent": "right",
+          "numberFormat": "0.0"
+         },
+         {
+          "fieldName": "p90_hours",
+          "displayName": "P90",
+          "title": "P90",
+          "visible": true,
+          "order": 2,
+          "type": "float",
+          "displayAs": "number",
+          "alignContent": "right",
+          "numberFormat": "0.0"
+         },
+         {
+          "fieldName": "target",
+          "displayName": "Average SLA target",
+          "title": "Average SLA target",
+          "visible": true,
+          "order": 3,
+          "type": "float",
+          "displayAs": "number",
+          "alignContent": "right",
+          "numberFormat": "0.0"
+         },
+         {
+          "fieldName": "breach",
+          "displayName": "Resolved late",
+          "title": "Resolved late",
+          "visible": true,
+          "order": 4,
+          "type": "float",
+          "displayAs": "number",
+          "alignContent": "right",
+          "numberFormat": "0%"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Turnaround against SLA target, by category (hours)",
+        "showDescription": true,
+        "description": "P90 means 90% of cases were resolved within this time"
+       },
+       "itemsPerPage": 25,
+       "condensed": true,
+       "withRowNumber": false,
+       "invisibleColumns": [],
+       "allowHTMLByDefault": false,
+       "paginationSize": "default"
+      }
+     },
+     "position": {
+      "x": 2,
+      "y": 12,
+      "width": 4,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "breach_by_team",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "assigned_team",
+           "expression": "`assigned_team`"
+          },
+          {
+           "name": "breach",
+           "expression": "SUM(`breached`) / COUNT(`breached`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "breach",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Share resolved late",
+         "format": {
+          "type": "number-percent",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 0
+          }
+         }
+        },
+        "y": {
+         "fieldName": "assigned_team",
+         "scale": {
+          "type": "categorical",
+          "sort": {
+           "by": "x-reversed"
+          }
+         },
+         "displayName": "Team"
+        },
+        "label": {
+         "show": true
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Resolved late, by team"
+       },
+       "mark": {
+        "colors": [
+         "#257de0"
+        ]
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 18,
+      "width": 3,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "bottlenecks",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feedback",
+         "disaggregated": false,
+         "fields": [
+          {
+           "name": "status",
+           "expression": "`status`"
+          },
+          {
+           "name": "items",
+           "expression": "COUNT(`open_age_hours`)"
+          },
+          {
+           "name": "age_days",
+           "expression": "AVG(`open_age_hours`) / 24"
+          },
+          {
+           "name": "flag",
+           "expression": "MAX(`bottleneck`)"
+          }
+         ]
+        }
+       }
+      ],
+      "spec": {
+       "version": 1,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "status",
+          "displayName": "Status",
+          "title": "Status",
+          "visible": true,
+          "order": 0,
+          "type": "string",
+          "displayAs": "string",
+          "alignContent": "left"
+         },
+         {
+          "fieldName": "items",
+          "displayName": "Open cases",
+          "title": "Open cases",
+          "visible": true,
+          "order": 1,
+          "type": "float",
+          "displayAs": "number",
+          "alignContent": "right",
+          "numberFormat": "0"
+         },
+         {
+          "fieldName": "age_days",
+          "displayName": "Average age (days)",
+          "title": "Average age (days)",
+          "visible": true,
+          "order": 2,
+          "type": "float",
+          "displayAs": "number",
+          "alignContent": "right",
+          "numberFormat": "0.0"
+         },
+         {
+          "fieldName": "flag",
+          "displayName": "Note",
+          "title": "Note",
+          "visible": true,
+          "order": 3,
+          "type": "string",
+          "displayAs": "string",
+          "alignContent": "left"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Where open cases are stuck",
+        "showDescription": true,
+        "description": "Finished statuses show 0 open cases"
+       },
+       "itemsPerPage": 25,
+       "condensed": true,
+       "withRowNumber": false,
+       "invisibleColumns": [],
+       "allowHTMLByDefault": false,
+       "paginationSize": "default"
+      }
+     },
+     "position": {
+      "x": 3,
+      "y": 18,
+      "width": 3,
+      "height": 6
+     }
+    }
+   ]
+  }
+ ]
+}
